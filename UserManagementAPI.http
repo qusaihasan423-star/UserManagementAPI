@@ -1,0 +1,54 @@
+@baseUrl = http://localhost:5095
+
+### List the two seeded users
+GET {{baseUrl}}/users
+Accept: application/json
+
+### Get Alice
+GET {{baseUrl}}/users/1
+Accept: application/json
+
+### Create Carol (the API assigns the ID)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Carol",
+  "age": 28
+}
+
+### List all three users
+GET {{baseUrl}}/users
+Accept: application/json
+
+### Update Alice
+PUT {{baseUrl}}/users/1
+Content-Type: application/json
+
+{
+  "name": "Alice B",
+  "age": 26
+}
+
+### Delete Bob
+DELETE {{baseUrl}}/users/2
+
+### Confirm only Alice B and Carol remain
+GET {{baseUrl}}/users
+Accept: application/json
+
+### A missing user returns 404
+GET {{baseUrl}}/users/999
+Accept: application/json
+
+### Updating a missing user returns 404
+PUT {{baseUrl}}/users/999
+Content-Type: application/json
+
+{
+  "name": "Nobody",
+  "age": 0
+}
+
+### Deleting a missing user returns 404
+DELETE {{baseUrl}}/users/999
