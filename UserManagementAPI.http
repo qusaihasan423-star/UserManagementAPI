@@ -1,54 +1,126 @@
 @baseUrl = http://localhost:5095
 
-### List the two seeded users
-GET {{baseUrl}}/users
+### List users (first page)
+GET {{baseUrl}}/users?page=1&pageSize=10
 Accept: application/json
 
-### Get Alice
+### Reject a very large page size
+GET {{baseUrl}}/users?page=1&pageSize=100000
+Accept: application/json
+
+### Get a user by ID
 GET {{baseUrl}}/users/1
 Accept: application/json
 
-### Create Carol (the API assigns the ID)
+### Invalid user ID
+GET {{baseUrl}}/users/abc
+Accept: application/json
+
+### Non-existent user
+GET {{baseUrl}}/users/999
+Accept: application/json
+
+### Create a valid user
 POST {{baseUrl}}/users
 Content-Type: application/json
 
 {
   "name": "Carol",
+  "email": "carol@example.com",
   "age": 28
 }
 
-### List all three users
-GET {{baseUrl}}/users
-Accept: application/json
+### Missing name (400)
+POST {{baseUrl}}/users
+Content-Type: application/json
 
-### Update Alice
+{
+  "email": "new@example.com",
+  "age": 22
+}
+
+### Empty name (400)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "   ",
+  "email": "new@example.com",
+  "age": 22
+}
+
+### Invalid email (400)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Invalid Email",
+  "email": "abc",
+  "age": 22
+}
+
+### Missing request body (400)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+### Malformed JSON (400)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+
+### Negative age (400)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Invalid Age",
+  "email": "invalid-age@example.com",
+  "age": -1
+}
+
+### Duplicate seeded email (409)
+POST {{baseUrl}}/users
+Content-Type: application/json
+
+{
+  "name": "Duplicate",
+  "email": "ALICE@example.com",
+  "age": 22
+}
+
+### Update user 1
 PUT {{baseUrl}}/users/1
 Content-Type: application/json
 
 {
-  "name": "Alice B",
+  "name": "Alice Updated",
+  "email": "alice@example.com",
   "age": 26
 }
 
-### Delete Bob
-DELETE {{baseUrl}}/users/2
+### Update with an email already used by another user (409)
+PUT {{baseUrl}}/users/1
+Content-Type: application/json
 
-### Confirm only Alice B and Carol remain
-GET {{baseUrl}}/users
-Accept: application/json
+{
+  "name": "Alice",
+  "email": "bob@example.com",
+  "age": 25
+}
 
-### A missing user returns 404
-GET {{baseUrl}}/users/999
-Accept: application/json
-
-### Updating a missing user returns 404
+### Update a non-existent user (404)
 PUT {{baseUrl}}/users/999
 Content-Type: application/json
 
 {
   "name": "Nobody",
-  "age": 0
+  "email": "nobody@example.com",
+  "age": 22
 }
 
-### Deleting a missing user returns 404
+### Delete a non-existent user (404)
 DELETE {{baseUrl}}/users/999
+
+### Delete Bob (204)
+DELETE {{baseUrl}}/users/2

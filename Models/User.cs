@@ -11,4 +11,7 @@ public class User
 
     // عمر المستخدم
     public int Age { get; set; }
+
+    // البريد الإلكتروني
+    public string Email { get; set; } = "";
 }

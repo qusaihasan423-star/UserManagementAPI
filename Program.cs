@@ -1,58 +1,145 @@
 using UserManagementAPI.Models;
+using UserManagementAPI.Middleware;
+using UserManagementAPI.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddOpenApi();
+builder.Services.AddSingleton<IUserStore, UserStore>();
+
 var app = builder.Build();
 
-// قائمة بالمستخدمين (بيانات تجريبية)
-var users = new List<User>
-{
-    new User { Id = 1, Name = "Alice", Age = 25 },
-    new User { Id = 2, Name = "Bob", Age = 30 }
-};
+// Pipeline order: Error handling -> Authentication -> Logging
+app.UseMiddleware<ErrorHandlingMiddleware>();
+app.UseMiddleware<TokenAuthenticationMiddleware>();
+app.UseMiddleware<RequestLoggingMiddleware>();
 
-// GET: كل المستخدمين
-app.MapGet("/users", () => users);
-
-// GET: مستخدم واحد حسب الـ ID
-app.MapGet("/users/{id}", (int id) =>
+if (app.Environment.IsDevelopment())
 {
-    var user = users.FirstOrDefault(user => user.Id == id);
-    return user is null ? Results.NotFound() : Results.Ok(user);
-});
+    app.MapOpenApi();
+}
 
-// POST: إضافة مستخدم
-app.MapPost("/users", (User newUser) =>
+app.MapGet("/users", (int? page, int? pageSize, IUserStore store) =>
 {
-    newUser.Id = users.Count > 0 ? users.Max(user => user.Id) + 1 : 1;
-    users.Add(newUser);
-    return Results.Created($"/users/{newUser.Id}", newUser);
-});
+    var requestedPage = page ?? 1;
+    var requestedPageSize = pageSize ?? 10;
 
-// PUT: تحديث مستخدم
-app.MapPut("/users/{id}", (int id, User updated) =>
-{
-    var user = users.FirstOrDefault(user => user.Id == id);
-    if (user is null)
+    if (requestedPage < 1)
     {
-        return Results.NotFound();
+        return Results.BadRequest(new { error = "page must be greater than or equal to 1." });
     }
 
-    user.Name = updated.Name;
-    user.Age = updated.Age;
-    return Results.Ok(user);
-});
-
-// DELETE: حذف مستخدم
-app.MapDelete("/users/{id}", (int id) =>
-{
-    var user = users.FirstOrDefault(user => user.Id == id);
-    if (user is null)
+    if (requestedPageSize < 1 || requestedPageSize > 100)
     {
-        return Results.NotFound();
+        return Results.BadRequest(new { error = "pageSize must be between 1 and 100." });
     }
 
-    users.Remove(user);
-    return Results.NoContent();
-});
+    return Results.Ok(store.GetPage(requestedPage, requestedPageSize));
+})
+    .WithName("GetUsers")
+    .WithSummary("Get a paginated list of users")
+    .Produces<UsersPageResponse>()
+    .Produces(StatusCodes.Status400BadRequest);
+
+app.MapGet("/users/{id}", IResult (string id, IUserStore store) =>
+{
+    if (!int.TryParse(id, out var userId) || userId < 1)
+    {
+        return Results.BadRequest(new { error = "ID must be a positive integer." });
+    }
+
+    var user = store.GetById(userId);
+    return user is null
+        ? Results.NotFound(new { error = $"User with ID {userId} was not found." })
+        : Results.Ok(user);
+})
+    .WithName("GetUserById")
+    .WithSummary("Get a user by ID")
+    .Produces<UserResponse>()
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status404NotFound);
+
+app.MapPost("/users", IResult (CreateUserRequest? request, IUserStore store) =>
+{
+    if (request is null)
+    {
+        return Results.BadRequest(new { errors = new { request = new[] { "Request body is required." } } });
+    }
+
+    var errors = UserRequestValidator.Validate(request);
+    if (errors.Count > 0)
+    {
+        return Results.BadRequest(new { errors });
+    }
+
+    var result = store.Create(request);
+    if (result.Conflict)
+    {
+        return Results.Conflict(new { error = "A user with this email already exists." });
+    }
+
+    return Results.Created($"/users/{result.User!.Id}", result.User);
+})
+    .WithName("CreateUser")
+    .WithSummary("Create a user")
+    .Produces<UserResponse>(StatusCodes.Status201Created)
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status409Conflict);
+
+app.MapPut("/users/{id}", IResult (string id, UpdateUserRequest? request, IUserStore store) =>
+{
+    if (!int.TryParse(id, out var userId) || userId < 1)
+    {
+        return Results.BadRequest(new { error = "ID must be a positive integer." });
+    }
+
+    if (request is null)
+    {
+        return Results.BadRequest(new { errors = new { request = new[] { "Request body is required." } } });
+    }
+
+    var errors = UserRequestValidator.Validate(request);
+    if (errors.Count > 0)
+    {
+        return Results.BadRequest(new { errors });
+    }
+
+    var result = store.Update(userId, request);
+    if (result.User is null && !result.Conflict)
+    {
+        return Results.NotFound(new { error = $"User with ID {userId} was not found." });
+    }
+
+    if (result.Conflict)
+    {
+        return Results.Conflict(new { error = "A user with this email already exists." });
+    }
+
+    return Results.Ok(result.User);
+})
+    .WithName("UpdateUser")
+    .WithSummary("Update a user")
+    .Produces<UserResponse>()
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status404NotFound)
+    .Produces(StatusCodes.Status409Conflict);
+
+app.MapDelete("/users/{id}", IResult (string id, IUserStore store) =>
+{
+    if (!int.TryParse(id, out var userId) || userId < 1)
+    {
+        return Results.BadRequest(new { error = "ID must be a positive integer." });
+    }
+
+    return store.Delete(userId)
+        ? Results.NoContent()
+        : Results.NotFound(new { error = $"User with ID {userId} was not found." });
+})
+    .WithName("DeleteUser")
+    .WithSummary("Delete a user")
+    .Produces(StatusCodes.Status204NoContent)
+    .Produces(StatusCodes.Status400BadRequest)
+    .Produces(StatusCodes.Status404NotFound);
+
+
 
 app.Run();
