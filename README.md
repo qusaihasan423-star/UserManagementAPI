@@ -8,7 +8,9 @@ A simple ASP.NET Core Web API for managing users (CRUD), built with help from Mi
 - Middleware: error handling, request logging, and token authentication
 
 ## How to Run
-
+```
+dotnet run
+```
 ## Activities and Copilot's Role
 
 ### Activity 1: Writing and Enhancing API Code
